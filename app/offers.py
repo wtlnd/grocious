@@ -77,9 +77,9 @@ def coop_data():
 
         session = Path(os.environ.get("GROCERY_DATA", "/data")) / "coop_session.json"
         headers = json.loads(session.read_text())["headers"] if session.exists() else Client().headers
-        response = requests.get("https://cdcapp.coop.no/coupon/all", headers=headers, timeout=20)
+        response = requests.get("https://api.coop.no/appmw-service/coupon/all", headers=headers, timeout=20)
         if response.status_code in (401, 403):  # expired x-token or pre-fix session: refresh once, like bonus_sources
-            response = requests.get("https://cdcapp.coop.no/coupon/all", headers=Client().headers, timeout=20)
+            response = requests.get("https://api.coop.no/appmw-service/coupon/all", headers=Client().headers, timeout=20)
         response.raise_for_status()
         raw = response.json()
         if raw.get("resultCode") != "SUCCESS":

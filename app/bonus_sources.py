@@ -42,7 +42,7 @@ def coop_metrics(raw):
         "bonus_balance_note": (
             "Coop viser medlemskontoen via separat innlogging på secure.coop.no. Saldo er ikke bekreftet i app-API-et."
         ),
-        "bonus_source": "https://cdcapp.coop.no/user/benefits/overview",
+        "bonus_source": "https://api.coop.no/appmw-service/user/benefits/overview",
     }
 
 
@@ -57,6 +57,7 @@ def coop_data():
     if not (data / "coop_tokens.json").exists():
         return {"bonus_error": "Coop session unavailable"}
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    (data / "receipts" / "coop").mkdir(parents=True, exist_ok=True, mode=0o700)  # exists only after a first archive run
     with open(data / "receipts" / "coop" / "sync.lock", "a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -67,7 +68,7 @@ def coop_data():
 
             session = data / "coop_session.json"
             headers = json.loads(session.read_text())["headers"] if session.exists() else Client().headers
-            url = "https://cdcapp.coop.no/user/benefits/overview"
+            url = "https://api.coop.no/appmw-service/user/benefits/overview"
             for attempt in range(2):
                 try:
                     with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=20) as response:
