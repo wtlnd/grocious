@@ -1,18 +1,25 @@
 #!/usr/bin/env python3
 """Archive Coop's available receipt history without changing other providers."""
-import argparse, base64, datetime as dt, fcntl, hashlib, json, os, subprocess, time
+import argparse, base64, datetime as dt, fcntl, hashlib, json, os, secrets, subprocess, time
 import urllib.request, urllib.parse, urllib.error
 from pathlib import Path
 import receipt_archive as archive
 
 API='https://coopay.coop.no/user/pay/history/'
+# ponytail: pinned app version; Coop answers 403 with `x-client-upgrade: force` once it is too old, then bump it.
+USER_AGENT='Android(14)/Coop(4.42.0)/2.7.7'
+APP_HEADERS=('user-agent','x-deviceid','x-gltlocale','accept')
 DATA=Path(os.environ.get('GROCERY_DATA','/data'))
 
 class Client:
     def __init__(self):
         self.session=DATA/'coop_session.json';self.tokens=DATA/'coop_tokens.json'
-        self.headers=json.loads(self.session.read_text())['headers']
-        self.headers={k:v for k,v in self.headers.items() if k.lower() not in ('host','accept-encoding','content-length')}
+        saved=json.loads(self.session.read_text())['headers'] if self.session.exists() else {}
+        saved={k:v for k,v in saved.items() if k.lower() not in ('host','accept-encoding','content-length')}
+        # The app API answers 403 without the app's User-Agent and a stable device id (issue #1); keep a captured device id.
+        device=next((v for k,v in saved.items() if k.lower()=='x-deviceid'),None) or secrets.token_hex(8)
+        self.headers={k:v for k,v in saved.items() if k.lower() not in APP_HEADERS}
+        self.headers.update({'User-Agent':USER_AGENT,'X-DeviceId':device,'X-GLTLocale':'nb_NO','Accept':'application/json;charset=UTF-8'})
         self.refresh()
     def refresh(self):
         old=json.loads(self.tokens.read_text())
@@ -35,6 +42,7 @@ class Client:
                     if j.get('resultCode')!='SUCCESS':raise RuntimeError('Coop response did not report SUCCESS')
                 return body,ctype
             except urllib.error.HTTPError as e:
+                if e.headers.get('x-client-upgrade')=='force':raise RuntimeError('Coop rejects the app version; raise USER_AGENT in coop_archive.py') from None
                 if e.code in (401,403):raise RuntimeError('Coop authentication rejected; login/session needs attention') from None
                 if e.code not in (429,500,502,503,504) or attempt==3:raise RuntimeError('Coop HTTP '+str(e.code)) from None
             except (TimeoutError,urllib.error.URLError):

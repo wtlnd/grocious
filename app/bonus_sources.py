@@ -54,7 +54,7 @@ def coop_data():
         old = json.loads(path.read_text())
     except (OSError, ValueError):
         pass
-    if not (data / "coop_session.json").exists():
+    if not (data / "coop_tokens.json").exists():
         return {"bonus_error": "Coop session unavailable"}
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     with open(data / "receipts" / "coop" / "sync.lock", "a") as lock:
@@ -63,7 +63,10 @@ def coop_data():
         except BlockingIOError:
             return {**old.get("metrics", {}), "bonus_stale": True}
         try:
-            headers = json.loads((data / "coop_session.json").read_text())["headers"]
+            from coop_archive import Client
+
+            session = data / "coop_session.json"
+            headers = json.loads(session.read_text())["headers"] if session.exists() else Client().headers
             url = "https://cdcapp.coop.no/user/benefits/overview"
             for attempt in range(2):
                 try:
@@ -73,8 +76,6 @@ def coop_data():
                 except urllib.error.HTTPError as e:
                     if attempt or e.code not in (401, 403):
                         raise
-                    from coop_archive import Client
-
                     headers = Client().headers
             metrics = coop_metrics(raw)
             metrics["bonus_updated_at"] = dt.datetime.now(dt.timezone.utc).isoformat()
